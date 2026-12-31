@@ -1,6 +1,6 @@
 // Package sim provides a fake platform and a scripted fake model so the
 // agent loop's safety rules can be tested without a real screen, a real
-// model, or any network. Inspired by SayHand's sim.rs.
+// model, or any network.
 package sim
 
 import (

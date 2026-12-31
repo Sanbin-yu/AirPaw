@@ -5,8 +5,7 @@
 AirPaw is a voice-style computer agent for macOS, written in Go. You describe
 a task in plain words; AirPaw looks at your screen, decides the next action,
 operates the mouse and keyboard, looks again, and repeats until the task is
-done. It is an open-source take on the experience of ChatGPT Skydive,
-inspired by the Windows project [SayHand](https://github.com/Lenfaa/SayHand).
+done.
 
 > **Status: v0.1 in development.** The core loop (screenshot → model →
 > structured action → execute → fresh screenshot) works from the CLI with
