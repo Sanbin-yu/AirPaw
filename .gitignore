@@ -1,0 +1,4 @@
+/airpaw
+*.log
+.env
+.DS_Store
