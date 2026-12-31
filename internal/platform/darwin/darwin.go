@@ -181,8 +181,11 @@ func (m *mac) Click(ctx context.Context, x, y float64, btn platform.Button, coun
 	if btn == platform.Right {
 		// System Events has no secondary click; control-click opens the
 		// same contextual menu on macOS.
-		script = fmt.Sprintf(`tell application "System Events" to click at {%d, %d} using control down`,
-			int(x+0.5), int(y+0.5))
+		script = fmt.Sprintf(`tell application "System Events"
+	key down control
+	click at {%d, %d}
+	key up control
+end tell`, int(x+0.5), int(y+0.5))
 	}
 	_, err := run(ctx, "osascript", "-e", script)
 	if err != nil {
