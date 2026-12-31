@@ -67,6 +67,7 @@ func (a *Agent) Run(ctx context.Context, task string) (Result, error) {
 	var history []string
 	lastDesc := ""
 	repeats := 0
+	errors := 0
 	for step := 1; step <= max; step++ {
 		if err := ctx.Err(); err != nil {
 			return Result{Status: StatusAborted, Steps: step - 1}, nil
@@ -101,7 +102,14 @@ func (a *Agent) Run(ctx context.Context, task string) (Result, error) {
 			if ctx.Err() != nil {
 				return Result{Status: StatusAborted, Steps: step}, nil
 			}
-			return Result{Steps: step}, fmt.Errorf("step %d %s: %w", step, act.Kind, err)
+			errors++
+			if errors > 3 {
+				return Result{Steps: step}, fmt.Errorf("step %d %s: %w", step, act.Kind, err)
+			}
+			// Feed the failure back: the model can pick another way
+			// instead of the run dying on one bad action.
+			history = append(history, fmt.Sprintf("step %d: %s FAILED: %v", step, desc, err))
+			continue
 		}
 		history = append(history, fmt.Sprintf("step %d: %s", step, desc))
 		if desc == lastDesc {

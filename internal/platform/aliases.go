@@ -14,7 +14,8 @@ var AppAliases = map[string]string{
 	"图书": "Books", "新闻": "News", "家庭": "Home", "钱包": "Wallet",
 	"活动监视器": "Activity Monitor", "磁盘工具": "Disk Utility",
 	"钥匙串访问": "Keychain Access", "字体册": "Font Book",
-	"截屏": "Screenshot", "便笺": "Stickies", "国际象棋": "Chess",
+	"截屏": "Screenshot", "系统信息": "System Information",
+	"控制台": "Console", "便笺": "Stickies", "国际象棋": "Chess",
 }
 
 // ResolveAppName returns the open-able name for a model-supplied app name.
