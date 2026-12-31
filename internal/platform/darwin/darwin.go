@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 	"sync"
 
 	"github.com/Sanbin-yu/AirPaw/internal/frame"
@@ -218,8 +219,20 @@ func (m *mac) Type(ctx context.Context, text string) error {
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("type: pbcopy: %w", err)
 	}
+	// Verify the clipboard really holds our text before pasting, and
+	// give the app time to read it before the deferred restore runs:
+	// restoring too early pastes whatever the user had copied before.
+	for i := 0; i < 10; i++ {
+		if got, err := run(ctx, "pbpaste"); err == nil && string(got) == text {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	_, err := run(ctx, "osascript", "-e",
 		`tell application "System Events" to keystroke "v" using command down`)
+	if err == nil {
+		time.Sleep(300 * time.Millisecond)
+	}
 	return err
 }
 
