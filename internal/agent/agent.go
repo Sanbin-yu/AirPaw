@@ -66,6 +66,7 @@ func (a *Agent) Run(ctx context.Context, task string) (Result, error) {
 	}
 	var history []string
 	lastDesc := ""
+	var lastAct action.Action
 	repeats := 0
 	errors := 0
 	for step := 1; step <= max; step++ {
@@ -112,11 +113,12 @@ func (a *Agent) Run(ctx context.Context, task string) (Result, error) {
 			continue
 		}
 		history = append(history, fmt.Sprintf("step %d: %s", step, desc))
-		if desc == lastDesc {
+		if desc == lastDesc || nearRepeat(lastAct, act) {
 			repeats++
 		} else {
 			lastDesc, repeats = desc, 1
 		}
+		lastAct = act
 		if repeats >= 3 && done == nil {
 			return Result{Status: StatusStuck, Steps: step,
 				Summary: fmt.Sprintf("same action repeated %d times with no progress: %s", repeats, desc)}, nil
@@ -195,4 +197,26 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// nearRepeat reports whether two actions are effectively the same
+// attempt: same kind, and for clicks/scrolls within 40 normalized
+// units. Models stuck on a target jitter a few units each step, which
+// exact-description matching misses.
+func nearRepeat(a, b action.Action) bool {
+	if a.Kind == "" || a.Kind != b.Kind {
+		return false
+	}
+	switch a.Kind {
+	case action.Click, action.DoubleClick, action.RightClick, action.Scroll:
+		dx, dy := a.X-b.X, a.Y-b.Y
+		if dx < 0 {
+			dx = -dx
+		}
+		if dy < 0 {
+			dy = -dy
+		}
+		return dx <= 40 && dy <= 40
+	}
+	return false
 }

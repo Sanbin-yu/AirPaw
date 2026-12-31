@@ -49,7 +49,7 @@ func TestRunMaxSteps(t *testing.T) {
 	plat := &sim.FakePlatform{}
 	script := make([]action.Action, 50)
 	for i := range script {
-		script[i] = action.Action{Kind: action.Click, X: 100 + i, Y: 100}
+		script[i] = action.Action{Kind: action.Click, X: 100 + i*100, Y: 100}
 	}
 	ag := newAgent(plat, &sim.FakeModel{Script: script}, false)
 	ag.MaxSteps = 5
