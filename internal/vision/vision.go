@@ -35,7 +35,8 @@ Rules:
 - If the screen is still loading, call wait.
 - Never invent UI elements you cannot see. If a target is not visible, scroll or open the right app first.
 - The step history lists actions already taken. Do not repeat an action that already ran; move on to the next part of the task.
-- If the screenshot looks unchanged after your last action, that action did not have the expected effect: try a different approach instead of repeating it.`
+- If the screenshot looks unchanged after your last action, that action did not have the expected effect: try a different approach instead of repeating it.
+- After creating a new document/note (cmd+n), the text cursor is already in the editor: your next action should be type with the requested text. Do not wait, do not switch apps (cmd+tab), do not click around first.`
 
 // Request is one decision the model must make.
 type Request struct {
