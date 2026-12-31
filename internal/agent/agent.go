@@ -155,6 +155,19 @@ func (a *Agent) dispatch(ctx context.Context, act action.Action, fr frame.Frame)
 		return fmt.Sprintf("waited %ds", act.Seconds), nil, nil
 	default:
 		desc, err := a.Executor.Execute(ctx, act, fr)
+		if err == nil && !a.Executor.DryRun {
+			// Let the UI settle so the next screenshot shows the result,
+			// not the animation halfway there.
+			settle := 400 * time.Millisecond
+			if act.Kind == action.OpenApp {
+				settle = 1200 * time.Millisecond
+			}
+			sleep := a.SleepFunc
+			if sleep == nil {
+				sleep = sleepCtx
+			}
+			_ = sleep(ctx, settle)
+		}
 		return desc, nil, err
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Sanbin-yu/AirPaw/internal/action"
 	"github.com/Sanbin-yu/AirPaw/internal/executor"
@@ -17,6 +18,7 @@ func newAgent(plat *sim.FakePlatform, model *sim.FakeModel, dryRun bool) *Agent 
 		Executor: &executor.Executor{Platform: plat, DryRun: dryRun},
 		Confirm:  func(context.Context, string) (bool, error) { return true, nil },
 		MaxSteps: 30,
+		SleepFunc: func(context.Context, time.Duration) error { return nil },
 	}
 }
 

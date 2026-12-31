@@ -166,6 +166,13 @@ func (m *mac) Hotkey(ctx context.Context, keys string) error {
 }
 
 func (m *mac) OpenApp(ctx context.Context, name string) error {
-	_, err := run(ctx, "open", "-a", platform.ResolveAppName(name))
-	return err
+	resolved := platform.ResolveAppName(name)
+	if _, err := run(ctx, "open", "-a", resolved); err != nil {
+		return err
+	}
+	// open -a alone may leave an already-running app in the background
+	// with no window; activate + reopen brings a window forward.
+	script := fmt.Sprintf("tell application %q to reopen\ntell application %q to activate", resolved, resolved)
+	_, _ = run(ctx, "osascript", "-e", script)
+	return nil
 }
