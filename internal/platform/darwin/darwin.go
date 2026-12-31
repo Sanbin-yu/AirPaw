@@ -22,6 +22,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Sanbin-yu/AirPaw/internal/frame"
 	"github.com/Sanbin-yu/AirPaw/internal/platform"
@@ -30,7 +32,11 @@ import (
 // New returns the macOS platform.
 func New() platform.Platform { return &mac{} }
 
-type mac struct{}
+type mac struct {
+	mu       sync.Mutex
+	displays []platform.Display
+	dispAt   time.Time
+}
 
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	out, err := exec.CommandContext(ctx, name, args...).Output()
@@ -43,6 +49,58 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
+// displayScript enumerates screens via AppKit: one line per screen,
+// "x y width height scale" in NSScreen coordinates, main screen
+// first. Parsed by platform.ParseNSScreens.
+const displayScript = `import AppKit
+for screen in NSScreen.screens {
+    let f = screen.frame
+    print("\(f.origin.x) \(f.origin.y) \(f.size.width) \(f.size.height) \(screen.backingScaleFactor)")
+}`
+
+// listDisplays returns all displays, cached briefly: enumeration
+// spawns swift, and screens rarely change mid-task.
+func (m *mac) listDisplays(ctx context.Context) ([]platform.Display, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.displays != nil && time.Since(m.dispAt) < 15*time.Second {
+		return m.displays, nil
+	}
+	out, err := run(ctx, "swift", "-e", displayScript)
+	if err != nil {
+		return nil, err
+	}
+	ds, err := platform.ParseNSScreens(string(out))
+	if err != nil {
+		return nil, err
+	}
+	m.displays, m.dispAt = ds, time.Now()
+	return ds, nil
+}
+
+// targetDisplay picks the screen to capture: the one holding the
+// frontmost app's window, so an app opened on an external display is
+// what the model sees. Any failure falls back to the main display.
+func (m *mac) targetDisplay(ctx context.Context) (platform.Display, bool) {
+	ds, err := m.listDisplays(ctx)
+	if err != nil || len(ds) == 0 {
+		return platform.Display{}, false
+	}
+	if len(ds) == 1 {
+		return ds[0], true
+	}
+	out, err := run(ctx, "osascript", "-e",
+		`tell application "System Events" to tell (first process whose frontmost is true) to get (position of window 1) & (size of window 1)`)
+	if err != nil {
+		return platform.MainDisplay(ds), true
+	}
+	x, y, w, h, err := platform.ParseWindowGeometry(string(out))
+	if err != nil {
+		return platform.MainDisplay(ds), true
+	}
+	return platform.PickDisplay(ds, x, y, w, h), true
+}
+
 func (m *mac) Capture(ctx context.Context) (frame.Frame, error) {
 	tmp, err := os.CreateTemp("", "airpaw-*.png")
 	if err != nil {
@@ -51,7 +109,13 @@ func (m *mac) Capture(ctx context.Context) (frame.Frame, error) {
 	path := tmp.Name()
 	tmp.Close()
 	defer os.Remove(path)
-	if _, err := run(ctx, "screencapture", "-x", "-t", "png", path); err != nil {
+	disp, haveDisp := m.targetDisplay(ctx)
+	args := []string{"-x", "-t", "png"}
+	if haveDisp {
+		args = append(args, "-D", strconv.Itoa(disp.Index))
+	}
+	args = append(args, path)
+	if _, err := run(ctx, "screencapture", args...); err != nil {
 		return frame.Frame{}, fmt.Errorf("capture (Screen Recording permission?): %w", err)
 	}
 	f, err := os.Open(path)
@@ -63,7 +127,18 @@ func (m *mac) Capture(ctx context.Context) (frame.Frame, error) {
 	if err != nil {
 		return frame.Frame{}, fmt.Errorf("capture: decode png: %w", err)
 	}
-	// Logical size of the main display, to derive the Retina scale.
+	if haveDisp {
+		// Derive scale from the actual pixels over the display's
+		// logical width; fall back to the reported backing scale.
+		scale := disp.Scale
+		if disp.Width > 0 {
+			if s := float64(img.Bounds().Dx()) / disp.Width; s > 0 {
+				scale = s
+			}
+		}
+		return frame.FromImage(img, scale, disp.OriginX, disp.OriginY, 1568, 80)
+	}
+	// Enumeration unavailable (no swift?): old main-display behavior.
 	scale := 1.0
 	if out, err := run(ctx, "osascript", "-e",
 		`tell application "Finder" to get bounds of window of desktop`); err == nil {
