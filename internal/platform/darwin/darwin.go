@@ -172,7 +172,19 @@ func (m *mac) OpenApp(ctx context.Context, name string) error {
 	}
 	// open -a alone may leave an already-running app in the background
 	// with no window; activate + reopen brings a window forward.
-	script := fmt.Sprintf("tell application %q to reopen\ntell application %q to activate", resolved, resolved)
-	_, _ = run(ctx, "osascript", "-e", script)
-	return nil
+	// Verify it actually came to the front: if it opens on another
+	// Space or stays behind, the model sees an unchanged screen and
+	// repeats itself.
+	for attempt := 0; attempt < 3; attempt++ {
+		script := fmt.Sprintf("tell application %q to reopen\ntell application %q to activate", resolved, resolved)
+		if _, err := run(ctx, "osascript", "-e", script); err != nil {
+			return err
+		}
+		front, err := run(ctx, "osascript", "-e",
+			`tell application "System Events" to get name of first process whose frontmost is true`)
+		if err == nil && strings.TrimSpace(string(front)) == resolved {
+			return nil
+		}
+	}
+	return fmt.Errorf("open_app: %s did not come to the front", resolved)
 }
