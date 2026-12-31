@@ -166,6 +166,6 @@ func (m *mac) Hotkey(ctx context.Context, keys string) error {
 }
 
 func (m *mac) OpenApp(ctx context.Context, name string) error {
-	_, err := run(ctx, "open", "-a", name)
+	_, err := run(ctx, "open", "-a", platform.ResolveAppName(name))
 	return err
 }
