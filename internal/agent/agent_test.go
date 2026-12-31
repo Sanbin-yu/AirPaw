@@ -47,7 +47,7 @@ func TestRunMaxSteps(t *testing.T) {
 	plat := &sim.FakePlatform{}
 	script := make([]action.Action, 50)
 	for i := range script {
-		script[i] = action.Action{Kind: action.Click, X: 100, Y: 100}
+		script[i] = action.Action{Kind: action.Click, X: 100 + i, Y: 100}
 	}
 	ag := newAgent(plat, &sim.FakeModel{Script: script}, false)
 	ag.MaxSteps = 5
@@ -136,5 +136,20 @@ func TestRunAbortedByContext(t *testing.T) {
 	}
 	if model.Calls != 0 {
 		t.Errorf("model called %d times after cancel, want 0", model.Calls)
+	}
+}
+
+func TestRunStuckOnRepeat(t *testing.T) {
+	plat := &sim.FakePlatform{}
+	script := make([]action.Action, 10)
+	for i := range script {
+		script[i] = action.Action{Kind: action.OpenApp, Name: "Notes"}
+	}
+	res, err := newAgent(plat, &sim.FakeModel{Script: script}, true).Run(context.Background(), "open notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != StatusStuck || res.Steps != 3 {
+		t.Errorf("result = %+v, want stuck at 3 steps", res)
 	}
 }

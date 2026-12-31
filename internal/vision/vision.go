@@ -31,7 +31,9 @@ Rules:
 - Before anything irreversible or outward-facing (sending a message, deleting, paying, submitting a form), call ask_confirm first and only proceed after approval.
 - If the task is complete, call done with a one-line summary. If you need to tell the user something or cannot proceed, call reply.
 - If the screen is still loading, call wait.
-- Never invent UI elements you cannot see. If a target is not visible, scroll or open the right app first.`
+- Never invent UI elements you cannot see. If a target is not visible, scroll or open the right app first.
+- The step history lists actions already taken. Do not repeat an action that already ran; move on to the next part of the task.
+- If the screenshot looks unchanged after your last action, that action did not have the expected effect: try a different approach instead of repeating it.`
 
 // Request is one decision the model must make.
 type Request struct {

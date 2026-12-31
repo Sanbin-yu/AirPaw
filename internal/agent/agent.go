@@ -33,6 +33,7 @@ const (
 	StatusMaxSteps Status = "max_steps"
 	StatusDenied   Status = "denied"
 	StatusAborted  Status = "aborted"
+	StatusStuck    Status = "stuck"
 )
 
 // Result summarizes a run.
@@ -62,6 +63,8 @@ func (a *Agent) Run(ctx context.Context, task string) (Result, error) {
 		max = 30
 	}
 	var history []string
+	lastDesc := ""
+	repeats := 0
 	for step := 1; step <= max; step++ {
 		if err := ctx.Err(); err != nil {
 			return Result{Status: StatusAborted, Steps: step - 1}, nil
@@ -95,6 +98,15 @@ func (a *Agent) Run(ctx context.Context, task string) (Result, error) {
 			return Result{Steps: step}, fmt.Errorf("step %d %s: %w", step, act.Kind, err)
 		}
 		history = append(history, fmt.Sprintf("step %d: %s", step, desc))
+		if desc == lastDesc {
+			repeats++
+		} else {
+			lastDesc, repeats = desc, 1
+		}
+		if repeats >= 3 && done == nil {
+			return Result{Status: StatusStuck, Steps: step,
+				Summary: fmt.Sprintf("same action repeated %d times with no progress: %s", repeats, desc)}, nil
+		}
 		if done != nil {
 			done.Steps = step
 			return *done, nil
