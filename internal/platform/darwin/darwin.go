@@ -155,7 +155,7 @@ func (m *mac) Capture(ctx context.Context) (frame.Frame, error) {
 				scale = s
 			}
 		}
-		return frame.FromImage(img, scale, disp.OriginX, disp.OriginY, 1568, 80)
+		return frame.FromImage(img, scale, disp.OriginX, disp.OriginY, 2048, 85)
 	}
 	// Enumeration unavailable (no swift?): old main-display behavior.
 	scale := 1.0
@@ -168,7 +168,7 @@ func (m *mac) Capture(ctx context.Context) (frame.Frame, error) {
 			}
 		}
 	}
-	return frame.FromImage(img, scale, 0, 0, 1568, 80)
+	return frame.FromImage(img, scale, 0, 0, 2048, 85)
 }
 
 func (m *mac) Click(ctx context.Context, x, y float64, btn platform.Button, count int) error {

@@ -13,10 +13,10 @@ while IFS= read -r task; do
   /opt/homebrew/bin/go run ./cmd/airpaw --execute "$task" > "$OUT/$(printf %03d $i).log" 2>&1
   rc=$?
   dur=$(( $(date +%s) - start ))
-  status=$(grep -o 'status=[a-z_]*' "$OUT/$(printf %03d $i).log" | tail -1)
+  st=$(grep -o 'status=[a-z_]*' "$OUT/$(printf %03d $i).log" | tail -1)
   steps=$(grep -o 'steps=[0-9]*' "$OUT/$(printf %03d $i).log" | tail -1)
-  printf '%d\t%s\t%s\t%s\t%ds\trc=%d\n' "$i" "$status" "$steps" "$task" "$dur" "$rc" >> "$OUT/summary.tsv"
-  printf '  -> %s %s %ds\n' "$status" "$steps" "$dur"
+  printf '%d\t%s\t%s\t%s\t%ds\trc=%d\n' "$i" "$st" "$steps" "$task" "$dur" "$rc" >> "$OUT/summary.tsv"
+  printf '  -> %s %s %ds\n' "$st" "$steps" "$dur"
   sleep 2
 done < eval/tasks.txt
 echo "DONE $OUT"

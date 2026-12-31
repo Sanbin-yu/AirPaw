@@ -151,7 +151,7 @@ func TestRunStuckOnRepeat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Status != StatusStuck || res.Steps != 3 {
-		t.Errorf("result = %+v, want stuck at 3 steps", res)
+	if res.Status != StatusStuck || res.Steps != 4 {
+		t.Errorf("result = %+v, want stuck at 4 steps", res)
 	}
 }
