@@ -7,6 +7,8 @@ package agent
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/Sanbin-yu/AirPaw/internal/action"
@@ -73,6 +75,10 @@ func (a *Agent) Run(ctx context.Context, task string) (Result, error) {
 		fr, err := a.Platform.Capture(ctx)
 		if err != nil {
 			return Result{Steps: step - 1}, fmt.Errorf("step %d capture: %w", step, err)
+		}
+		if dir := os.Getenv("AIRPAW_DEBUG_FRAMES"); dir != "" {
+			_ = os.MkdirAll(dir, 0o755)
+			_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("step-%02d.jpg", step)), fr.JPEG, 0o644)
 		}
 		act, err := a.Model.Decide(ctx, vision.Request{
 			Task: task, Step: step, Frame: fr, History: history})
