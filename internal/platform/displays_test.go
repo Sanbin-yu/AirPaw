@@ -80,15 +80,33 @@ func TestPickDisplayStraddlingAndOffscreen(t *testing.T) {
 	}
 }
 
-func TestParseWindowGeometry(t *testing.T) {
-	x, y, w, h, err := ParseWindowGeometry("-1800, 40, 900, 700")
+func TestParseDisplayProbe(t *testing.T) {
+	// Real-machine shape: external 4K is main, laptop below it;
+	// front window on the laptop screen (y beyond main height).
+	ds, win, err := ParseDisplayProbe(
+		"0.0 0.0 1920.0 1080.0 2.0\n222.0 -900.0 1440.0 900.0 2.0\nwin 571.0 1360.0 597.0 385.0\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x != -1800 || y != 40 || w != 900 || h != 700 {
-		t.Errorf("geometry = %v %v %v %v", x, y, w, h)
+	if len(ds) != 2 || win == nil {
+		t.Fatalf("displays=%d win=%v", len(ds), win)
 	}
-	if _, _, _, _, err := ParseWindowGeometry("nope"); err == nil {
-		t.Error("bad geometry accepted")
+	if ds[1].OriginX != 222 || ds[1].OriginY != 1080 {
+		t.Errorf("laptop origin = %v,%v want 222,1080", ds[1].OriginX, ds[1].OriginY)
+	}
+	if got := PickDisplay(ds, win.X, win.Y, win.Width, win.Height); got.Index != 2 {
+		t.Errorf("window below main picked display %d, want 2", got.Index)
+	}
+}
+
+func TestParseDisplayProbeNoWin(t *testing.T) {
+	ds, win, err := ParseDisplayProbe("0 0 1512 982 2\n")
+	if err != nil || len(ds) != 1 || win != nil {
+		t.Errorf("ds=%v win=%v err=%v, want 1 display, nil win", ds, win, err)
+	}
+	for _, in := range []string{"0 0 1512 982 2\nwin 1 2 3\n", "0 0 1512 982 2\nwin a b c d\n", "win 1 2 3 4\n"} {
+		if _, _, err := ParseDisplayProbe(in); err == nil {
+			t.Errorf("ParseDisplayProbe(%q) succeeded, want error", in)
+		}
 	}
 }

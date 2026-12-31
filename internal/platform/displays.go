@@ -100,20 +100,47 @@ func PickDisplay(ds []Display, wx, wy, ww, wh float64) Display {
 	return best
 }
 
-// ParseWindowGeometry parses System Events window position+size
-// output: "x, y, width, height" in logical points, top-left origin.
-func ParseWindowGeometry(out string) (x, y, w, h float64, err error) {
-	parts := strings.Split(strings.TrimSpace(out), ",")
-	if len(parts) != 4 {
-		return 0, 0, 0, 0, fmt.Errorf("window geometry: bad output %q", out)
-	}
-	v := make([]float64, 4)
-	for i, p := range parts {
-		n, e := strconv.ParseFloat(strings.TrimSpace(p), 64)
-		if e != nil {
-			return 0, 0, 0, 0, fmt.Errorf("window geometry: bad number %q", p)
+// Window is a window's bounds in logical points, top-left origin
+// (the global click space), as CGWindowList reports them.
+type Window struct{ X, Y, Width, Height float64 }
+
+// ParseDisplayProbe parses the probe script output: one screen line
+// per display (see ParseNSScreens) plus an optional final
+// "win x y width height" line with the frontmost normal window's
+// bounds. A missing win line yields a nil window, not an error:
+// the caller then captures the main display.
+func ParseDisplayProbe(out string) ([]Display, *Window, error) {
+	var screens []string
+	var win *Window
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
 		}
-		v[i] = n
+		if !strings.HasPrefix(line, "win ") {
+			screens = append(screens, line)
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) != 5 {
+			return nil, nil, fmt.Errorf("displays: bad win line %q", line)
+		}
+		var v [4]float64
+		for i, tok := range f[1:] {
+			n, err := strconv.ParseFloat(tok, 64)
+			if err != nil {
+				return nil, nil, fmt.Errorf("displays: bad win number %q", tok)
+			}
+			v[i] = n
+		}
+		if v[2] <= 0 || v[3] <= 0 {
+			return nil, nil, fmt.Errorf("displays: bad win geometry in %q", line)
+		}
+		win = &Window{X: v[0], Y: v[1], Width: v[2], Height: v[3]}
 	}
-	return v[0], v[1], v[2], v[3], nil
+	ds, err := ParseNSScreens(strings.Join(screens, "\n"))
+	if err != nil {
+		return nil, nil, err
+	}
+	return ds, win, nil
 }

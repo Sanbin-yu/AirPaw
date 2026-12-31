@@ -23,7 +23,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/Sanbin-yu/AirPaw/internal/frame"
 	"github.com/Sanbin-yu/AirPaw/internal/platform"
@@ -33,9 +32,8 @@ import (
 func New() platform.Platform { return &mac{} }
 
 type mac struct {
-	mu       sync.Mutex
-	displays []platform.Display
-	dispAt   time.Time
+	mu         sync.Mutex
+	scriptPath string // probe script temp file, written once
 }
 
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -49,56 +47,76 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// displayScript enumerates screens via AppKit: one line per screen,
-// "x y width height scale" in NSScreen coordinates, main screen
-// first. Parsed by platform.ParseNSScreens.
-const displayScript = `import AppKit
+// probeScript enumerates screens and the frontmost normal window
+// in one run. Screen lines: "x y width height scale" in NSScreen
+// coordinates, main first. Final line, when a window is readable:
+// "win x y width height" in top-left click coordinates (the first
+// layer-0 window; higher layers are Window Server chrome).
+// Parsed by platform.ParseDisplayProbe.
+//
+// It must run from a file: `swift -e` crashes in the lldb REPL on
+// some machines, `swift <file>` does not. Reading the window via
+// CGWindowList also avoids System Events, whose window access is
+// refused (-1719) without extra Accessibility grants.
+const probeScript = `import AppKit
+import CoreGraphics
 for screen in NSScreen.screens {
     let f = screen.frame
     print("\(f.origin.x) \(f.origin.y) \(f.size.width) \(f.size.height) \(screen.backingScaleFactor)")
-}`
+}
+if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+    for w in list {
+        guard (w[kCGWindowLayer as String] as? Int) == 0,
+              let b = w[kCGWindowBounds as String] as? [String: Any],
+              let x = b["X"] as? NSNumber, let y = b["Y"] as? NSNumber,
+              let width = b["Width"] as? NSNumber, let height = b["Height"] as? NSNumber
+        else { continue }
+        print("win \(x.doubleValue) \(y.doubleValue) \(width.doubleValue) \(height.doubleValue)")
+        break
+    }
+}
+`
 
-// listDisplays returns all displays, cached briefly: enumeration
-// spawns swift, and screens rarely change mid-task.
-func (m *mac) listDisplays(ctx context.Context) ([]platform.Display, error) {
+// probe runs the script and returns displays plus the frontmost
+// window. It runs on every Capture (~0.2s measured): the window
+// position must be fresh each step, and screens come with it.
+func (m *mac) probe(ctx context.Context) ([]platform.Display, *platform.Window, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.displays != nil && time.Since(m.dispAt) < 15*time.Second {
-		return m.displays, nil
+	if m.scriptPath == "" {
+		f, err := os.CreateTemp("", "airpaw-probe-*.swift")
+		if err != nil {
+			m.mu.Unlock()
+			return nil, nil, err
+		}
+		if _, err := f.WriteString(probeScript); err != nil {
+			f.Close()
+			m.mu.Unlock()
+			return nil, nil, err
+		}
+		f.Close()
+		m.scriptPath = f.Name()
 	}
-	out, err := run(ctx, "swift", "-e", displayScript)
+	path := m.scriptPath
+	m.mu.Unlock()
+	out, err := run(ctx, "swift", path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ds, err := platform.ParseNSScreens(string(out))
-	if err != nil {
-		return nil, err
-	}
-	m.displays, m.dispAt = ds, time.Now()
-	return ds, nil
+	return platform.ParseDisplayProbe(string(out))
 }
 
 // targetDisplay picks the screen to capture: the one holding the
-// frontmost app's window, so an app opened on an external display is
+// frontmost window, so an app opened on an external display is
 // what the model sees. Any failure falls back to the main display.
 func (m *mac) targetDisplay(ctx context.Context) (platform.Display, bool) {
-	ds, err := m.listDisplays(ctx)
+	ds, win, err := m.probe(ctx)
 	if err != nil || len(ds) == 0 {
 		return platform.Display{}, false
 	}
-	if len(ds) == 1 {
-		return ds[0], true
-	}
-	out, err := run(ctx, "osascript", "-e",
-		`tell application "System Events" to tell (first process whose frontmost is true) to get (position of window 1) & (size of window 1)`)
-	if err != nil {
+	if len(ds) == 1 || win == nil {
 		return platform.MainDisplay(ds), true
 	}
-	x, y, w, h, err := platform.ParseWindowGeometry(string(out))
-	if err != nil {
-		return platform.MainDisplay(ds), true
-	}
-	return platform.PickDisplay(ds, x, y, w, h), true
+	return platform.PickDisplay(ds, win.X, win.Y, win.Width, win.Height), true
 }
 
 func (m *mac) Capture(ctx context.Context) (frame.Frame, error) {
